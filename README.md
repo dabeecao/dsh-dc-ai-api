@@ -252,6 +252,18 @@ limitation rather than a plugin one.
 
 ---
 
+## DC AI Plugins
+
+All official plugins for the **[DC AI Gateway](https://dc-ai.dabeecao.org)** share the same per-family reasoning ladders, [`models.dev`](https://models.dev) capability enrichment, quota & billing dashboard, and URL/SSRF validation defaults:
+
+| Plugin | Client | Wire protocols | Highlights |
+| --- | --- | --- | --- |
+| **dsh-dc-ai-api** *(this repo)* | DeepSeek Harness (DSH) | `openai-responses`, `openai-completions`, `anthropic-messages`, `google-generative-ai` | Native provider route, offline catalog snapshot, bilingual settings UI, GitHub update check |
+| **[dc-ai-copilot](https://github.com/dabeecao/dc-ai-copilot)** | VS Code Copilot Chat | `openai-completions` *(native Copilot Chat)* | Native Copilot model picker, per-model Vision Proxy, sidebar Control Panel, VS Code SecretStorage |
+| **[agy-dc-ai](https://github.com/dabeecao/agy-dc-ai)** | Google Antigravity (App 2.0 / IDE / CLI) | `openai-responses`, `openai-completions`, `anthropic-messages`, `google-generative-ai` | Local loopback gateway (`127.0.0.1:24190`), DC AI Studio sidecar, read-only MCP server, Vision auto-route |
+
+---
+
 ## License
 
 [MIT](./LICENSE) © 2026 [dabeecao](https://github.com/dabeecao)
