@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.5 — 2026-12-03
+
+### Changed
+
+- **Direct DC AI Gateway model metadata** — reads `modalities`, `supported_endpoints`, `supports_thinking`, `max_output_tokens`, `context_length`, `owned_by`, and `displayName` directly from the DC AI Gateway `/models` listing.
+- **Removed `models.dev` dependency** — dropped external `https://models.dev/api.json` fetching/caching, the `useModelsDev` config option, and the settings UI checkbox.
+
 ## 1.3.4 — 2026-11-24
 
 ### Fixed

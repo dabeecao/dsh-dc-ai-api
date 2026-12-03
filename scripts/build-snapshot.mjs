@@ -13,13 +13,11 @@
 import { writeFile } from 'node:fs/promises'
 import {
   fetchEndpointModels,
-  fetchModelsDev,
   resolveModels,
   SUPPORTED_APIS,
 } from '../lib/catalog.js'
 
 const baseURL = process.argv[2] ?? process.env.DC_AI_BASE_URL ?? 'https://dc-ai.dabeecao.org'
-const MODELS_DEV_URL = 'https://models.dev/api.json'
 const apiKey = process.env.DC_AI_API_KEY
 
 if (!apiKey) {
@@ -64,15 +62,11 @@ console.error(`fetching ${baseURL}/models ...`)
 const listingApi = await readCatalogAcrossProtocols()
 const endpointModels = await fetchEndpointModels(baseURL, apiKey, undefined, { api: listingApi })
 
-console.error(`fetching ${MODELS_DEV_URL} ...`)
-const catalog = await fetchModelsDev(MODELS_DEV_URL)
-
-const models = resolveModels(endpointModels, catalog)
+const models = resolveModels(endpointModels)
 const snapshot = {
   schema: 1,
   generatedAt: new Date().toISOString(),
   baseURL,
-  modelsDevURL: MODELS_DEV_URL,
   /** Which protocol produced the listing; every protocol is checked to agree. */
   listingApi,
   models,

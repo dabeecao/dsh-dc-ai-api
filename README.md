@@ -44,7 +44,7 @@ Integrates the **DC AI Gateway** (`https://dc-ai.dabeecao.org`) into DeepSeek Ha
   | `glm-5.3`, `glm-5.3-flash` | `low` / `high` / `max` | Z.AI documents exactly these three and says anything else errors; these models also no longer allow thinking to be turned off. |
   | `grok-4.5` | `low` / `medium` / `high` | `xhigh` arrived in 4.6; xAI silently downgrades it to `high` on 4.5. |
 
-- **Vision detection** from models.dev modalities, falling back to the gateway's own description; standalone image endpoints are filtered out of the chat catalog.
+- **Vision & endpoint detection** directly from DC AI Gateway model metadata (`modalities`, `supports_thinking`, `supports_tools`, `max_output_tokens`, `supported_endpoints`), falling back to the gateway description when absent; standalone image and non-chat endpoints are filtered out of the chat catalog.
 - **Quota dashboard**: current window and daily quota with live countdowns, spendable balance, and recent-window cost history. Missing values render as `—` instead of a fabricated default.
 - **Bilingual UI** through the DSH locale service: English and Chinese ship with the bundle, Vietnamese is registered as a language pack, and the section follows **Settings → General → Language**.
 - **Update check**: this plugin ships from GitHub, not npm, and DeepSeek Harness only tracks registry packages — so the settings page carries its own check against the published manifest and links to the releases page.
@@ -80,7 +80,7 @@ installs the old commit again:
 dsh plugin --profile web add github:dabeecao/dsh-dc-ai-api
 
 # this resolves the release you are updating to
-dsh plugin --profile web add github:dabeecao/dsh-dc-ai-api#v1.3.3
+dsh plugin --profile web add github:dabeecao/dsh-dc-ai-api#v1.3.5
 ```
 
 The same applies to every protocol and catalog change: a release that only
@@ -102,10 +102,8 @@ Open **Settings → DC AI API**:
 2. **Quota & Billing** — window and daily quota, balance, recent activity.
 3. **Model Catalog** — every published model with its context window, output cap, thinking levels, and vision support.
 
-The config tab also carries two switches: **Allow a private gateway address**
-(turn it on only when you self-host the gateway on localhost or your own
-network) and **Enrich capabilities from models.dev** (on refines reasoning and
-vision data from the public catalog; off uses the gateway metadata alone).
+The config tab also includes the **Allow a private gateway address** switch
+(turn it on only when you self-host the gateway on localhost or your own network).
 
 The API key is written to the **DSH credential store** under `apiKeyEnv`; it is never stored in `cordis.patch.yml`. You can also export the same variable in the environment, or store it through **Settings → Models**.
 
@@ -119,7 +117,6 @@ The API key is written to the **DSH credential store** under `apiKeyEnv`; it is 
 | `apiKeyEnv` | `DC_AI_API_KEY` | Credential reference resolved per request. |
 | `syncOnStart` | `true` | Refresh the catalog on startup. |
 | `refreshHours` | `6` | Hours between refreshes (`0` disables). |
-| `useModelsDev` | `true` | Enrich capabilities from models.dev; off uses the gateway metadata alone. The catalog URL itself is fixed. |
 | `includeModels` | `[]` | Publish only these ids (empty = all). |
 | `excludeModels` | `[]` | Never publish these ids. |
 | `requestTimeoutMs` | `30000` | Gateway request timeout. |
@@ -175,7 +172,7 @@ The six HTTP routes the page uses (`/dc-ai-api/state|billing|config|sync|test|up
 
 - every request passes the Host's browser-trust fence — `ctx.connection.admit()` on DeepSeek Harness 0.2.3 and later, `ctx.connection.requestRejection()` before that — the same Host/Origin check and signed-session check that guards `/api`; an unauthenticated browser gets `401`, a cross-site origin gets `403`. The route scope injects **both** `connection` and `connection.authentication`, because `admit()` reads the latter internally and Cordis refuses that read without an inject; `admit()` is handed `ConnectionTrustRequest` facts (`{ headers, method, url, socket }`, with an absolute `url`), not the raw `IncomingMessage`. A fence that throws fails closed with a JSON `403` rather than letting an exception escape — an escaping exception is answered by the Host web server as a bodyless `400`;
 - no `Access-Control-Allow-Origin` header is emitted, and responses are `Cache-Control: no-store`;
-- `baseURL` is validated before any request: `http(s)` only, no embedded credentials, `https` for public hosts, and a loopback or private literal is refused unless `allowPrivateBaseURL` is enabled (the switch in **Connection & API Key**). The models.dev catalog URL is a fixed constant and never accepts a private address. Redirects are revalidated hop by hop;
+- `baseURL` is validated before any request: `http(s)` only, no embedded credentials, `https` for public hosts, and a loopback or private literal is refused unless `allowPrivateBaseURL` is enabled (the switch in **Connection & API Key**). Redirects are revalidated hop by hop;
 - the API key never leaves the Host: the page only learns whether a key is configured, and under which reference.
 
 **Scope of the address check.** It is a convenience guard, not a security
@@ -254,7 +251,7 @@ limitation rather than a plugin one.
 
 ## DC AI Plugins
 
-All official plugins for the **[DC AI Gateway](https://dc-ai.dabeecao.org)** share the same per-family reasoning ladders, [`models.dev`](https://models.dev) capability enrichment, quota & billing dashboard, and URL/SSRF validation defaults:
+All official plugins for the **[DC AI Gateway](https://dc-ai.dabeecao.org)** read model capabilities directly from the gateway and share the same per-family reasoning ladders, quota & billing dashboard, and URL/SSRF validation defaults:
 
 | Plugin | Client | Wire protocols | Highlights |
 | --- | --- | --- | --- |

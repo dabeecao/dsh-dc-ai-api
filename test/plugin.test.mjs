@@ -16,7 +16,6 @@ import {
   detectThinking,
   detectVision,
   fetchEndpointModels,
-  fetchModelsDev,
   filterCompatForApi,
   isImageModel,
   isPrivateHost,
@@ -38,28 +37,25 @@ test('normalizeModelId folds dots, slashes, and separators', () => {
   assert.equal(normalizeModelId('  MiMo_V2.6  '), 'mimo-v2-6')
 })
 
-test('detectVision prefers declared modalities, then the description', () => {
-  const dev = { modalities: { input: ['text', 'image'] } }
-  assert.equal(detectVision({ id: 'x' }, dev), true)
-  assert.equal(detectVision({ id: 'x' }, { modalities: { input: ['text'] } }), false)
-  assert.equal(detectVision({ id: 'x', description: 'supports image input' }, undefined), true)
-  assert.equal(detectVision({ id: 'x', description: 'a text-only finetune' }, dev), false)
+test('detectVision prefers declared gateway modalities and flags, then description', () => {
+  assert.equal(detectVision({ id: 'x', modalities: { input: ['text', 'image'] } }), true)
+  assert.equal(detectVision({ id: 'x', modalities: { input: ['text'] } }), false)
+  assert.equal(detectVision({ id: 'x', description: 'supports image input' }), true)
+  assert.equal(detectVision({ id: 'x', modalities: { input: ['text', 'image'] }, description: 'a text-only finetune' }), false)
 })
 
 test('detectThinking honours the gateway flag before any heuristic', () => {
-  assert.equal(detectThinking({ id: 'plain', supports_thinking: true }, undefined), true)
-  assert.equal(detectThinking({ id: 'reasoner-x', supports_thinking: false }, { reasoning: true }), false)
-  assert.equal(detectThinking({ id: 'o3-mini' }, undefined), true)
+  assert.equal(detectThinking({ id: 'plain', supports_thinking: true }), true)
+  assert.equal(detectThinking({ id: 'reasoner-x', supports_thinking: false }), false)
+  assert.equal(detectThinking({ id: 'o3-mini' }), true)
 })
 
-test('image-generation endpoints never enter the chat catalog', () => {
-  assert.equal(isImageModel({ id: 'agnes-image-2.1-flash' }, undefined), true)
-  assert.equal(isImageModel({ id: 'gpt-image-1' }, undefined), true)
-  assert.equal(isImageModel({ id: 'gemini-4-argon' }, undefined), false)
-  assert.equal(
-    isImageModel({ id: 'weird' }, { modalities: { output: ['image'] } }),
-    true,
-  )
+test('image-generation and non-chat endpoints never enter the chat catalog', () => {
+  assert.equal(isImageModel({ id: 'agnes-image-2.1-flash' }), true)
+  assert.equal(isImageModel({ id: 'gpt-image-1' }), true)
+  assert.equal(isImageModel({ id: 'gemini-4-argon' }), false)
+  assert.equal(isImageModel({ id: 'weird', modalities: { output: ['image'] } }), true)
+  assert.equal(isImageModel({ id: 'embed-x', supported_endpoints: ['/v1/embeddings'] }), true)
 })
 
 test('modelFamily classifies the gateway ids', () => {
@@ -231,18 +227,24 @@ test('every family ladder follows its vendor documentation', () => {
 })
 
 test('resolveModels clamps the output cap to the context window', () => {
-  const models = resolveModels(
-    [{ id: 'grok-4.7', context_length: 500000, supports_thinking: true }],
-    { xai: { models: { 'grok-4.7': { name: 'Grok 4.7', limit: { context: 500000, output: 500000 } } } } },
-  )
+  const models = resolveModels([
+    {
+      id: 'grok-4.7',
+      displayName: 'Grok 4.7',
+      context_length: 500000,
+      max_output_tokens: 500000,
+      supports_thinking: true,
+      modalities: { input: ['text', 'image'], output: ['text'] },
+    },
+  ])
   assert.equal(models.length, 1)
   assert.equal(models[0].maxTokens, 500000)
   assert.equal(models[0].name, 'Grok 4.7')
+  assert.deepEqual(models[0].input, ['text', 'image'])
 
-  const clamped = resolveModels(
-    [{ id: 'deepseek-v4.1-flash-1017', context_length: 1000000 }],
-    { deepseek: { models: { 'deepseek-v4.1-flash-1017': { limit: { output: 1048576 } } } } },
-  )
+  const clamped = resolveModels([
+    { id: 'deepseek-v4.1-flash-1017', context_length: 1000000, max_output_tokens: 1048576 },
+  ])
   assert.equal(clamped[0].maxTokens, 1000000)
 })
 
@@ -254,11 +256,11 @@ test('resolveModels applies include/exclude and drops duplicates', () => {
     { id: 'c' },
   ]
   assert.deepEqual(
-    resolveModels(endpoint, undefined, { exclude: ['b'] }).map((m) => m.id),
+    resolveModels(endpoint, { exclude: ['b'] }).map((m) => m.id),
     ['a', 'c'],
   )
   assert.deepEqual(
-    resolveModels(endpoint, undefined, { include: ['b'] }).map((m) => m.id),
+    resolveModels(endpoint, { include: ['b'] }).map((m) => m.id),
     ['b'],
   )
 })
@@ -550,46 +552,6 @@ test('turning on private access lets a LAN gateway through, and only then', () =
   assert.equal(validateBaseURL(lan, { allowPrivate: true }), lan)
   // The self-hosted switch must not weaken the public-host https rule.
   assert.throws(() => validateBaseURL('http://dc-ai.dabeecao.org'), /https/)
-})
-
-
-test('fetchModelsDev refuses private targets even when the gateway setting allows them', async () => {
-  // The catalog URL is a fixed public resource. `allowPrivateBaseURL` exists so
-  // a user can reach their own gateway; it must not widen this into a second
-  // SSRF path, so the function takes no policy at all.
-  await assert.rejects(
-    fetchModelsDev('http://169.254.169.254/latest/meta-data/', undefined),
-    /private or loopback/,
-  )
-  await assert.rejects(fetchModelsDev('https://[::ffff:127.0.0.1]/', undefined), /private or loopback/)
-  await assert.rejects(fetchModelsDev('file:///etc/passwd', undefined), /http or https/)
-  // No third argument can loosen it.
-  assert.equal(fetchModelsDev.length, 2, 'fetchModelsDev must not accept a policy argument')
-})
-
-test('fetchModelsDev refuses a loopback catalog even when a key is configured', async () => {
-  // A local test server is exactly the shape an attacker would point the
-  // catalog at, so the function must refuse it rather than fetch it. The
-  // "unusable catalog" guard is covered separately by isUsableCatalog below.
-  const server = createServer((req, res) => {
-    res.writeHead(200, { 'content-type': 'application/json' })
-    res.end('{}')
-  })
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const { port } = server.address()
-  let requests = 0
-  server.on('request', () => {
-    requests += 1
-  })
-  try {
-    await assert.rejects(
-      fetchModelsDev(`http://127.0.0.1:${port}/api.json`, undefined),
-      /private or loopback/,
-    )
-    assert.equal(requests, 0, 'no request may leave for a private catalog address')
-  } finally {
-    await new Promise((resolve) => server.close(resolve))
-  }
 })
 
 test('a non-JSON gateway body reports the endpoint instead of a SyntaxError', async () => {
@@ -1182,23 +1144,21 @@ test('a real snapshot fallback still reports its error', async () => {
   assert.equal(payload.lastSource, 'snapshot')
 })
 
-test('the config route persists both switches and reports them back', async () => {
+test('the config route persists allowPrivateBaseURL and reports it back', async () => {
   const { ctx, routes } = stubContext()
   const { apply } = await import('../lib/index.js')
   apply(ctx, {})
 
   const before = JSON.parse((await callRoute(routes.get('/dc-ai-api/state'))).body)
   assert.equal(before.allowPrivateBaseURL, false, 'private access is off by default')
-  assert.equal(before.useModelsDev, true, 'models.dev enrichment is on by default')
 
   const saved = await callRoute(routes.get('/dc-ai-api/config'), {
     method: 'POST',
-    body: JSON.stringify({ allowPrivateBaseURL: true, useModelsDev: false }),
+    body: JSON.stringify({ allowPrivateBaseURL: true }),
   })
   const payload = JSON.parse(saved.body)
   assert.equal(saved.status, 200)
   assert.equal(payload.allowPrivateBaseURL, true)
-  assert.equal(payload.useModelsDev, false)
 })
 
 test('the config route accepts every native protocol and refuses an unknown one', async () => {

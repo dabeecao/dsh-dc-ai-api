@@ -2,7 +2,6 @@
   "schema": 1,
   "generatedAt": "2026-11-13T16:59:02.996Z",
   "baseURL": "https://dc-ai.dabeecao.org",
-  "modelsDevURL": "https://models.dev/api.json",
   "listingApi": "openai-responses",
   "models": [
     {
