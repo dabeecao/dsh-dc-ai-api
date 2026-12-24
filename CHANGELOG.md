@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.6 — 2026-12-24
+
+### Fixed
+
+- Sync now preserves provider and model `compat` options supported by DSH `0.3.0-rc.4`, including OpenAI prompt caching, Chat Completions tool history, Anthropic message threads and mid-conversation changes, and Google strict mode. Each protocol still filters out unsupported options.
+- The optional npm peer ranges now accept DSH `0.3.0-rc.4` and Schemastery `3.20.1` while retaining the previous ranges.
+
 ## 1.3.5 — 2026-12-03
 
 ### Changed

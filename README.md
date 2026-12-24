@@ -79,8 +79,8 @@ installs the old commit again:
 # does nothing when the lockfile already pins an older commit
 dsh plugin --profile web add github:dabeecao/dsh-dc-ai-api
 
-# this resolves the release you are updating to
-dsh plugin --profile web add github:dabeecao/dsh-dc-ai-api#v1.3.5
+# replace <tag> with the published release tag, including its leading v
+dsh plugin --profile web add 'github:dabeecao/dsh-dc-ai-api#<tag>'
 ```
 
 The same applies to every protocol and catalog change: a release that only
@@ -89,8 +89,8 @@ is computed by the plugin's code at sync time rather than read from settings.
 
 **Requirements**
 
-- DSH `>= 0.2.1-rc.3` with `@deepseek-ai/dsh-llm-pi-ai` mounted — the plugin writes the provider profile into that section and logs a warning when it is absent.
-- `@deepseek-ai/schemastery` reachable from the DSH installation (it ships with every DSH profile).
+- The tested Web profile runs DSH `0.3.0-rc.4` with Node.js `^24.22.3 || >=26.13.1`. DSH supplies Cordis `4.2.1` and Schemastery `3.20.1`.
+- The plugin still declares DSH `>=0.2.1-rc.3`. Keep `@deepseek-ai/dsh-llm-pi-ai` mounted so the plugin can write the provider profile. Older adapters may support fewer compatibility options.
 
 ---
 
@@ -158,11 +158,12 @@ Clamping to `high` remains only as a last resort, when dropping would leave a
 model with no reasoning at all (a ladder consisting of `max` alone). Every other
 protocol gets the vendor spelling verbatim.
 
-**Compat switches are filtered per protocol.** `llm-pi-ai` refuses a per-model
-`compat` field its protocol does not declare, so a block preserved from a
-previous protocol (say `chatTemplateKwargs` from Completions) is dropped on
-switch instead of failing the settings write. `google-generative-ai` takes no
-compat at all, and its profile therefore carries none.
+**Sync preserves supported `compat` fields** on the provider and on each
+model with a matching ID. When you switch protocols, the plugin removes
+fields the target protocol rejects. For example, both OpenAI protocols
+accept `promptCacheKeyMode`, while only Completions accepts
+`requiresToolsWithToolHistory`. On DSH `0.3.0-rc.4`, Google accepts only
+`supportsStrictMode`. The plugin leaves that setting unset unless you specify it.
 
 ---
 

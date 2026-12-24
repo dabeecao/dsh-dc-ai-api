@@ -413,7 +413,7 @@ test('compat is filtered per protocol, because the host refuses a foreign field'
     supportsCacheControlOnTools: true,
     supportsStore: true,
   }
-  // Completions takes the first three, not `supportsStore`… and it does take it.
+  // Completions accepts all but the Anthropic cache switch.
   assert.deepEqual(filterCompatForApi(mixed, 'openai-completions'), {
     supportsDeveloperRole: true,
     supportsReasoningEffort: true,
@@ -423,12 +423,42 @@ test('compat is filtered per protocol, because the host refuses a foreign field'
   assert.deepEqual(filterCompatForApi(mixed, 'openai-responses'), { supportsDeveloperRole: true })
   // Anthropic takes the cache switch, not the OpenAI ones.
   assert.deepEqual(filterCompatForApi(mixed, 'anthropic-messages'), { supportsCacheControlOnTools: true })
-  // Gemini takes no compat at all — the profile must carry none, or the write
-  // fails validation.
+  // None of these fields belong to Gemini.
   assert.equal(filterCompatForApi(mixed, 'google-generative-ai'), undefined)
   // An empty or absent block stays absent rather than becoming `{}`.
   assert.equal(filterCompatForApi({}, 'openai-completions'), undefined)
   assert.equal(filterCompatForApi(undefined, 'openai-completions'), undefined)
+})
+
+test('DSH 0.3.0-rc.4 compat survives sync only on protocols that accept each field', () => {
+  const completions = { requiresNonNullAssistantContent: true, requiresToolsWithToolHistory: false }
+  const openai = { promptCacheKeyMode: 'disabled' }
+  const strict = { supportsStrictMode: false }
+  const anthropic = {
+    supportsMessageThreads: true,
+    supportsMidConvoSystemMessages: false,
+    supportsMidConvoToolChanges: true,
+  }
+  const mixed = { ...completions, ...openai, ...strict, ...anthropic, supportsMidConvoEffort: true }
+  const current = { models: [{ id: 'a', compat: mixed }] }
+  const expected = {
+    'openai-completions': { ...completions, ...openai, ...strict },
+    'openai-responses': { ...openai, ...strict },
+    'anthropic-messages': anthropic,
+    'google-generative-ai': strict,
+  }
+  for (const [api, allowed] of Object.entries(expected)) {
+    const models = preserveCompat([{ id: 'a' }, { id: 'b' }], current, api)
+    const profile = buildProfile(models, {
+      api,
+      baseURL: 'https://dc-ai.dabeecao.org',
+      displayName: 'DC AI',
+      compat: mixed,
+    })
+    assert.deepEqual(profile.compat, allowed, api)
+    assert.deepEqual(profile.models[0].compat, allowed, api)
+    assert.equal(profile.models[1].compat, undefined, api)
+  }
 })
 
 test('defaultCompat states a switch only where a default must be corrected', () => {
